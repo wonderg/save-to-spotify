@@ -430,11 +430,13 @@ func validateTimeline(items []timelineItem) error {
 		return fmt.Errorf("first chapter must start at 0 ms")
 	}
 	for i := 1; i < len(chapters); i++ {
-		if chapters[i].StartTimeMs <= chapters[i-1].StartTimeMs {
+		gap := chapters[i].StartTimeMs - chapters[i-1].StartTimeMs
+		if gap <= 0 {
 			return fmt.Errorf("chapters must have strictly increasing start_time_ms (duplicate or unsorted at index %d)", chapterIndices[i])
 		}
-		if i < len(chapters)-1 && chapters[i].StartTimeMs-chapters[i-1].StartTimeMs < minChapterDurationMs {
-			return fmt.Errorf("chapter at index %d must be at least %ds long (found %dms between start times)", chapterIndices[i-1], minChapterDurationMs/1000, chapters[i].StartTimeMs-chapters[i-1].StartTimeMs)
+		// Each gap is the duration of the chapter before it.
+		if gap < minChapterDurationMs {
+			return fmt.Errorf("chapter at index %d must be at least %ds long (found %dms between start times)", chapterIndices[i-1], minChapterDurationMs/1000, gap)
 		}
 	}
 

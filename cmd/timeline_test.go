@@ -179,18 +179,55 @@ func TestValidateTimeline_ChaptersNotIncreasing(t *testing.T) {
 	}
 }
 
-func TestValidateTimeline_ChapterTooShort(t *testing.T) {
-	items := []timelineItem{
-		{Chapter: &timelineChapter{Title: "A", StartTimeMs: 0}},
-		{Chapter: &timelineChapter{Title: "B", StartTimeMs: 3000}},
-		{Chapter: &timelineChapter{Title: "C", StartTimeMs: 60000}},
+func TestValidateTimeline_ChapterMinimumDuration(t *testing.T) {
+	chapter := func(title string, startMs int) timelineItem {
+		return timelineItem{Chapter: &timelineChapter{Title: title, StartTimeMs: startMs}}
 	}
-	err := validateTimeline(items)
-	if err == nil {
-		t.Fatal("expected error")
+	companion := timelineItem{Link: &timelineLink{StartTimeMs: 2000, DurationMs: 1000, URL: "https://example.invalid"}}
+
+	tests := []struct {
+		name    string
+		items   []timelineItem
+		wantErr string
+	}{
+		{
+			name:    "first gap too short",
+			items:   []timelineItem{chapter("A", 0), chapter("B", 3000), chapter("C", 60000)},
+			wantErr: "chapter at index 0 must be at least 5s long (found 3000ms between start times)",
+		},
+		{
+			name:    "only gap one millisecond short",
+			items:   []timelineItem{chapter("A", 0), chapter("B", 4999)},
+			wantErr: "chapter at index 0 must be at least 5s long (found 4999ms between start times)",
+		},
+		{
+			name:    "final gap too short with companion item",
+			items:   []timelineItem{chapter("A", 0), companion, chapter("B", 6000), chapter("C", 6100)},
+			wantErr: "chapter at index 2 must be at least 5s long (found 100ms between start times)",
+		},
+		{
+			name:  "exactly five seconds apart",
+			items: []timelineItem{chapter("A", 0), chapter("B", 5000)},
+		},
+		{
+			name:    "duplicate starts",
+			items:   []timelineItem{chapter("A", 0), chapter("B", 0)},
+			wantErr: "chapters must have strictly increasing start_time_ms (duplicate or unsorted at index 1)",
+		},
 	}
-	if !strings.Contains(err.Error(), "at least 5s long") {
-		t.Errorf("error = %q", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateTimeline(tt.items)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != tt.wantErr {
+				t.Errorf("error = %v, want %q", err, tt.wantErr)
+			}
+		})
 	}
 }
 
